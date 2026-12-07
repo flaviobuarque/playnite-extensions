@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Controls;
+using System.Windows.Data;
 using ExternalGameTracker.Models;
 using ExternalGameTracker.Services;
 using ExternalGameTracker.Settings;
@@ -22,6 +23,8 @@ namespace ExternalGameTracker
         private readonly SessionManager sessionManager;
         private readonly ProcessWatcher watcher;
 
+        public ThemeActionsContext ThemeActions { get; }
+
         public override Guid Id { get; } = Guid.Parse("6f982b13-054d-44a6-b51c-81b4d0eb38c9");
 
         public ExternalGameTrackerPlugin(IPlayniteAPI api) : base(api)
@@ -36,6 +39,29 @@ namespace ExternalGameTracker
             sessionManager = new SessionManager(api, () => settingsViewModel.Settings);
             watcher = new ProcessWatcher();
             watcher.ProcessStarted += OnProcessStarted;
+
+            ThemeActions = new ThemeActionsContext(new RelayCommand<Game>(game =>
+            {
+                if (game != null)
+                {
+                    sessionManager.StopGame(game, indexer);
+                }
+            }));
+
+            AddSettingsSupport(new AddSettingsSupportArgs
+            {
+                SourceName = "ExternalGameTracker",
+                SettingsRoot = nameof(ThemeActions)
+            });
+
+            AddConvertersSupport(new AddConvertersSupportArgs
+            {
+                SourceName = "ExternalGameTracker",
+                Converters = new List<IValueConverter>
+                {
+                    new FriendlyBytesSizeConverter()
+                }
+            });
         }
 
         public override ISettings GetSettings(bool firstRunSettings)

@@ -32,7 +32,7 @@ Esta modificação do tema **Helium** reage dinamicamente quando qualquer jogo e
 │                                              │
 │                                              │
 │                                              │
-│ [ ⏹ ]                                    (i) │ <── 2. Botão Play vira Stop vermelho suave
+│ [ ⏹ ]              [ 48.2 GB ]             (i) │ <── 2. Botão Stop funcional + Tamanho do jogo
 ├──────────────────────────────────────────────┤
 │  Call of Duty: Warzone                       │ <── 3. Barra inferior em degradê esmeralda
 └──────────────────────────────────────────────┘
@@ -50,19 +50,22 @@ Esta modificação do tema **Helium** reage dinamicamente quando qualquer jogo e
   - Tipografia limpa de 9px em negrito (`#E6F4EA`).
 - **Posicionamento:** Alinhado no topo esquerdo, posicionado logo abaixo do banner da plataforma para não obstruir logotipos nem artes principais da capa.
 
-### 2. Alternância do Botão Play ▶ para Stop ⏹
-- O botão inferior esquerdo (`PART_ButtonPlay`) agora conta com vetor de geometria para o ícone de parada.
-- Quando o jogo está em execução:
-  - O triângulo de Play (`▶`) é ocultado.
-  - O quadrado de Stop com cantos arredondados (`⏹`) em tom vermelho suave (`#FF5252`) torna-se visível.
-  - A barra inferior de controles permanece visível durante toda a sessão de jogo.
+### 2. Botão Stop ⏹ Funcional (via External Game Tracker)
+- Quando o jogo está em execução (`IsRunning == True`) e a extensão **External Game Tracker** está instalada:
+  - O `PART_ButtonPlay` é ocultado e substituído pelo `StopButton` (`⏹` em `#FF5252`) vinculado ao `StopGameCommand` via `PluginSettings`.
+  - Ao clicar, exibe confirmação, tenta fechar o jogo graciosamente (`CloseMainWindow`) e força o encerramento (`Kill`) se necessário, encerrando a sessão e salvando o tempo jogado.
+  - Caso a extensão não esteja instalada, mantém `PART_ButtonPlay` (`Tag="Running"`) como fallback nativo do Playnite.
 
-### 3. Borda Externa com Brilho Neon (`#00FF88`)
+### 3. Tamanho do Jogo no Poster (`InstallSizeBadge`)
+- Exibe o tamanho instalado (`InstallSize`, formatado de forma compacta via `FriendlyBytesSizeConverter` — ex.: `14.6 GB`, `2 MB` — com fallback para o `NullableUlongBytesSizeToStringConverter` nativo) em uma pílula minimalista centralizada na barra inferior do poster, entre os botões Play/Stop e Info `(i)`.
+- Oculta automaticamente quando não houver tamanho calculado (`null` ou `0 B`) e pode ser alternado pelo **ThemeModifier** (`GridViewCoverShowInstallSize`).
+
+### 4. Borda Externa com Brilho Neon (`#00FF88`)
 - A borda de seleção externa acende em tom verde esmeralda neon (`#00FF88`).
 - Conta com efeito difuso de sombra suave (`DropShadowEffect` com raio de desfoque de 12px).
 - Permite identificar instantaneamente qual jogo está aberto, mesmo com o Playnite em uma tela secundária ou sem foco.
 
-### 4. Destaque da Barra de Título
+### 5. Destaque da Barra de Título
 - O rodapé com o nome do jogo ganha um preenchimento em gradiente esmeralda escuro (`#003D1D` a `#007A3D`).
 - A tipografia do título do jogo passa a ser exibida em negrito e na cor verde neon (`#00FF88`).
 
@@ -73,10 +76,11 @@ Esta modificação do tema **Helium** reage dinamicamente quando qualquer jogo e
 As modificações estão concentradas na pasta `DerivedStyles/`:
 
 1. **[`DerivedStyles/GridViewItemTemplate.xaml`](DerivedStyles/GridViewItemTemplate.xaml):**
-   - Inclusão do elemento `ActiveRunningBadge`.
-   - Implementação do vetor `StopIcon` dentro do estilo `ButtonPlay`.
-   - Triggers `DataTrigger Binding="{Binding IsRunning}" Value="True"` para alternar o botão para `"Running"`, exibir o badge e aplicar o degradê no título.
-2. **[`DerivedStyles/GridViewItemStyle.xaml`](DerivedStyles/GridViewItemStyle.xaml):**
+   - Inclusão dos elementos `ActiveRunningBadge`, `StopButton` e `InstallSizeBadge`.
+   - Triggers `DataTrigger Binding="{Binding IsRunning}" Value="True"` e `MultiDataTrigger` com `PluginStatus` para alternar para `StopButton`, exibir o badge e aplicar o degradê no título.
+2. **[`Constants.xaml`](Constants.xaml) & [`thememodifier.yaml`](thememodifier.yaml):**
+   - Inclusão da opção `GridViewCoverShowInstallSize` no ThemeModifier.
+3. **[`DerivedStyles/GridViewItemStyle.xaml`](DerivedStyles/GridViewItemStyle.xaml):**
    - Configuração do `SelectionBorder` para disparar a borda `#00FF88` e o efeito de brilho `DropShadowEffect BlurRadius="12"` sob a condição `IsRunning == True`.
 
 ---

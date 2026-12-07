@@ -3,6 +3,8 @@
                     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
                     xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
                     xmlns:p="clr-namespace:Playnite;assembly=Playnite"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib"
+                    xmlns:pconv="clr-namespace:Playnite.Converters;assembly=Playnite"
                     xmlns:popt="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
                     xmlns:pluginControls="clr-namespace:Playnite.SDK.Plugins;assembly=Playnite.SDK"
                     mc:Ignorable="d">
@@ -170,6 +172,42 @@
                                                 <DropShadowEffect BlurRadius="6" ShadowDepth="1" Color="#000000" Opacity="0.9"/>
                                             </Button.Effect>
                                         </Button>
+                                        <Button DockPanel.Dock="Left" Height="26" Width="26"
+                                                Name="StopButton"
+                                                Visibility="Collapsed"
+                                                Command="{PluginSettings Plugin=ExternalGameTracker, Path=StopGameCommand, FallbackValue={x:Null}}"
+                                                CommandParameter="{Binding Game}"
+                                                ToolTip="Parar jogo"
+                                                Cursor="Hand">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource BaseStyle}">
+                                                    <Setter Property="Background" Value="Transparent" />
+                                                    <Setter Property="Opacity" Value="0.90" />
+                                                    <Setter Property="Template">
+                                                        <Setter.Value>
+                                                            <ControlTemplate TargetType="{x:Type Button}">
+                                                                <Grid>
+                                                                    <Border Background="{TemplateBinding Background}" />
+                                                                    <Viewbox Stretch="Uniform" Opacity="{TemplateBinding Opacity}">
+                                                                        <Canvas Width="256" Height="256">
+                                                                            <Rectangle Canvas.Left="56" Canvas.Top="56" Width="144" Height="144" RadiusX="18" RadiusY="18" Fill="#FF5252"/>
+                                                                        </Canvas>
+                                                                    </Viewbox>
+                                                                </Grid>
+                                                            </ControlTemplate>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                    <Style.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter Property="Opacity" Value="1.00" />
+                                                        </Trigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                            <Button.Effect>
+                                                <DropShadowEffect BlurRadius="6" ShadowDepth="1" Color="#000000" Opacity="0.9"/>
+                                            </Button.Effect>
+                                        </Button>
                                         <Button DockPanel.Dock="Right" Height="24" Width="24"
                                                 Name="PART_ButtonInfo"
                                                 Style="{DynamicResource InfoButton}"
@@ -181,6 +219,53 @@
                                         </Button>
                                     </DockPanel>
                                 </Grid>
+                                <Border x:Name="InstallSizeBadge"
+                                        VerticalAlignment="Bottom" HorizontalAlignment="Center"
+                                        Margin="38,0,36,10"
+                                        Background="#D9101622"
+                                        BorderBrush="#475569" BorderThickness="1"
+                                        CornerRadius="3"
+                                        Padding="5,1,5,1"
+                                        IsHitTestVisible="False"
+                                        Tag="{DynamicResource GridViewCoverShowInstallSize}">
+                                    <Border.Effect>
+                                        <DropShadowEffect Color="#000000" BlurRadius="4" ShadowDepth="1" Opacity="0.7"/>
+                                    </Border.Effect>
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding RelativeSource={RelativeSource Self}, Path=Tag}" Value="False">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding InstallSize}" Value="{x:Null}">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding InstallSize}">
+                                                    <DataTrigger.Value>
+                                                        <sys:UInt64>0</sys:UInt64>
+                                                    </DataTrigger.Value>
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <TextBlock x:Name="InstallSizeText"
+                                               FontSize="9.5" FontWeight="SemiBold" Foreground="#E2E8F0"
+                                               TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center" HorizontalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Text" Value="{Binding InstallSize, Mode=OneWay, Converter={pconv:NullableUlongBytesSizeToStringConverter}}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{PluginStatus Plugin=ExternalGameTracker_6f982b13-054d-44a6-b51c-81b4d0eb38c9}" Value="True">
+                                                        <Setter Property="Text" Value="{Binding InstallSize, Mode=OneWay, Converter={PluginConverter Plugin=ExternalGameTracker, Converter=FriendlyBytesSizeConverter}}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Border>
                             </Grid>
 
                             <Border x:Name="ShowGameNameBorder" Background="Transparent">
@@ -296,6 +381,14 @@
                             <Setter TargetName="ShowGameName" Property="Foreground" Value="#00FF88" />
                             <Setter TargetName="ShowGameName" Property="FontWeight" Value="Bold" />
                         </DataTrigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsRunning}" Value="True" />
+                                <Condition Binding="{PluginStatus Plugin=ExternalGameTracker_6f982b13-054d-44a6-b51c-81b4d0eb38c9}" Value="True" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Visibility" Value="Collapsed" TargetName="PART_ButtonPlay" />
+                            <Setter Property="Visibility" Value="Visible" TargetName="StopButton" />
+                        </MultiDataTrigger>
                         <DataTrigger Binding="{Binding IsInstalled}" Value="False">
                             <Setter Property="Tag" Value="NotInstalled" TargetName="PART_ButtonPlay" />
                         </DataTrigger>

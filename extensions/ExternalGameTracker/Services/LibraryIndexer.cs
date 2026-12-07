@@ -193,6 +193,77 @@ namespace ExternalGameTracker.Services
             return list.Distinct().ToList();
         }
 
+        public bool IsExecutableMatchForGame(Game game, string fullPath)
+        {
+            if (game == null || string.IsNullOrEmpty(fullPath))
+            {
+                return false;
+            }
+
+            string exeName = Path.GetFileName(fullPath);
+            var candidates = FindCandidates(exeName);
+            if (candidates != null)
+            {
+                foreach (var target in candidates)
+                {
+                    if (target.Game.Id != game.Id)
+                    {
+                        continue;
+                    }
+
+                    if (!string.IsNullOrEmpty(target.ExpectedExecutablePath) &&
+                        string.Equals(fullPath, target.ExpectedExecutablePath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+
+                    if (IsPathUnderDirectory(fullPath, target.InstallDirectory))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            string installDir = game.InstallDirectory?.Trim('\"', ' ');
+            if (IsPathUnderDirectory(fullPath, installDir))
+            {
+                return true;
+            }
+
+            if (game.GameActions != null)
+            {
+                foreach (var action in game.GameActions)
+                {
+                    if (string.IsNullOrEmpty(action.Path)) continue;
+
+                    string resolvedPath = action.Path.Trim('\"', ' ');
+                    if (!Path.IsPathRooted(resolvedPath) && !string.IsNullOrEmpty(installDir))
+                    {
+                        resolvedPath = Path.Combine(installDir, resolvedPath);
+                    }
+
+                    if (string.Equals(fullPath, resolvedPath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private static bool IsPathUnderDirectory(string fullPath, string directory)
+        {
+            if (string.IsNullOrWhiteSpace(fullPath) || string.IsNullOrWhiteSpace(directory))
+            {
+                return false;
+            }
+
+            string normalizedDir = directory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            return fullPath.StartsWith(normalizedDir, StringComparison.OrdinalIgnoreCase);
+        }
+
         private static bool IsBlacklisted(string exeName, List<string> blacklist)
         {
             foreach (var kw in blacklist)

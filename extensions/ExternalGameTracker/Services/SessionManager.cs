@@ -1,8 +1,12 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
 using ExternalGameTracker.Models;
 using ExternalGameTracker.Settings;
 using Playnite.SDK;
@@ -177,6 +181,217 @@ namespace ExternalGameTracker.Services
         public List<ActiveSession> GetActiveSessions()
         {
             return _activeSessions.Values.ToList();
+        }
+
+        public void StopGame(Game game, LibraryIndexer indexer)
+        {
+            if (game == null)
+            {
+                return;
+            }
+
+            var confirm = _playniteApi.Dialogs.ShowMessage(
+                $"Deseja encerrar o jogo '{game.Name}'?",
+                "Encerrar jogo",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+
+            if (confirm != MessageBoxResult.Yes)
+            {
+                return;
+            }
+
+            Task.Run(() => StopGameProcessesAsync(game, indexer));
+        }
+
+        private void StopGameProcessesAsync(Game game, LibraryIndexer indexer)
+        {
+            bool hasTrackedSession = _activeSessions.TryGetValue(game.Id, out var session);
+            var targetPids = CollectGameProcessIds(game, indexer, session);
+
+            bool hadProcesses = targetPids.Count > 0;
+            bool terminatedAny = false;
+            bool accessDenied = false;
+
+            foreach (int pid in targetPids)
+            {
+                var outcome = TryTerminateProcess(pid);
+                if (outcome == StopOutcome.Terminated)
+                {
+                    terminatedAny = true;
+                }
+                else if (outcome == StopOutcome.AccessDenied)
+                {
+                    accessDenied = true;
+                }
+            }
+
+            if (hasTrackedSession)
+            {
+                if (terminatedAny)
+                {
+                    EndSession(game.Id);
+                    return;
+                }
+
+                if (accessDenied)
+                {
+                    PromptClearTracking(
+                        game,
+                        $"Não foi possível encerrar o processo de '{game.Name}' (protegido por anti-cheat ou executando como Administrador).\n\nDeseja encerrar apenas o rastreamento no Playnite?",
+                        isTrackedSession: true);
+                }
+                return;
+            }
+
+            if (!hadProcesses || accessDenied)
+            {
+                string reason = accessDenied
+                    ? $"Não foi possível encerrar o processo de '{game.Name}' (protegido por anti-cheat ou executando como Administrador)."
+                    : $"Nenhum processo ativo correspondente a '{game.Name}' foi encontrado.";
+
+                PromptClearTracking(
+                    game,
+                    $"{reason}\n\nDeseja marcar o jogo como parado no Playnite?",
+                    isTrackedSession: false);
+            }
+        }
+
+        private static HashSet<int> CollectGameProcessIds(Game game, LibraryIndexer indexer, ActiveSession session)
+        {
+            var pids = new HashSet<int>();
+            if (session != null && session.ProcessId > 0)
+            {
+                pids.Add(session.ProcessId);
+            }
+
+            if (indexer == null)
+            {
+                return pids;
+            }
+
+            int currentPid = Process.GetCurrentProcess().Id;
+            foreach (var proc in Process.GetProcesses())
+            {
+                try
+                {
+                    if (proc.Id == currentPid || pids.Contains(proc.Id))
+                    {
+                        continue;
+                    }
+
+                    string exePath = ProcessHelper.GetProcessExecutablePath(proc.Id, maxRetries: 1, retryDelayMs: 0);
+                    if (string.IsNullOrEmpty(exePath))
+                    {
+                        continue;
+                    }
+
+                    string fileName = Path.GetFileName(exePath);
+                    if (fileName.StartsWith("Playnite", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    if (indexer.IsExecutableMatchForGame(game, exePath))
+                    {
+                        pids.Add(proc.Id);
+                    }
+                }
+                catch
+                {
+                    // Ignora processos inacessíveis durante varredura
+                }
+                finally
+                {
+                    proc.Dispose();
+                }
+            }
+
+            return pids;
+        }
+
+        private static StopOutcome TryTerminateProcess(int pid)
+        {
+            try
+            {
+                using (var proc = Process.GetProcessById(pid))
+                {
+                    if (proc.HasExited)
+                    {
+                        return StopOutcome.Terminated;
+                    }
+
+                    // Tenta fechamento gracioso antes de forçar o encerramento
+                    if (proc.CloseMainWindow())
+                    {
+                        proc.WaitForExit(1500);
+                    }
+
+                    if (!proc.HasExited)
+                    {
+                        proc.Kill();
+                        proc.WaitForExit(1000);
+                    }
+
+                    return StopOutcome.Terminated;
+                }
+            }
+            catch (ArgumentException)
+            {
+                return StopOutcome.Terminated;
+            }
+            catch (InvalidOperationException)
+            {
+                return StopOutcome.Terminated;
+            }
+            catch (Win32Exception ex)
+            {
+                logger.Warn(ex, $"[ExternalGameTracker] Acesso negado ao encerrar PID {pid}.");
+                return StopOutcome.AccessDenied;
+            }
+            catch (Exception ex)
+            {
+                logger.Error(ex, $"[ExternalGameTracker] Falha inesperada ao encerrar PID {pid}.");
+                return StopOutcome.Failed;
+            }
+        }
+
+        private void PromptClearTracking(Game game, string message, bool isTrackedSession)
+        {
+            _playniteApi.MainView.UIDispatcher?.Invoke(() =>
+            {
+                var choice = _playniteApi.Dialogs.ShowMessage(
+                    message,
+                    "Encerrar jogo",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning);
+
+                if (choice != MessageBoxResult.Yes)
+                {
+                    return;
+                }
+
+                if (isTrackedSession)
+                {
+                    EndSession(game.Id);
+                }
+                else
+                {
+                    var dbGame = _playniteApi.Database.Games.Get(game.Id);
+                    if (dbGame != null && dbGame.IsRunning)
+                    {
+                        dbGame.IsRunning = false;
+                        _playniteApi.Database.Games.Update(dbGame);
+                    }
+                }
+            });
+        }
+
+        private enum StopOutcome
+        {
+            Terminated,
+            AccessDenied,
+            Failed
         }
 
         public void StopAll()
